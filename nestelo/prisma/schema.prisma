@@ -1,0 +1,231 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id            String         @id @default(cuid())
+  email         String         @unique
+  name          String?
+  phone         String?
+  role          UserRole       @default(SEEKER)
+  avatar        String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  listings      Listing[]
+  savedListings SavedListing[]
+  nidReports    NidReport[]
+  inquiries     Inquiry[]
+}
+
+enum UserRole {
+  SEEKER
+  AGENT
+  DEVELOPER
+  ADMIN
+}
+
+model AgentKyc {
+  id                 String    @id @default(cuid())
+  userId             String    @unique
+  cacNumber          String?
+  ninNumber          String?
+  licenseNumber      String?
+  verificationStatus KycStatus @default(PENDING)
+  documents          String[]
+  verifiedAt         DateTime?
+  createdAt          DateTime  @default(now())
+}
+
+enum KycStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+model Neighbourhood {
+  id                  String      @id @default(cuid())
+  slug                String      @unique
+  name                String
+  zone                Zone
+  lga                 String
+  description         String?
+  centerLat           Float
+  centerLng           Float
+  boundaryGeoJson     Json?
+  compositeScore      Float       @default(0)
+  electricityZone     String
+  electricityFeederId String?
+  lastUpdated         DateTime    @default(now())
+  listings            Listing[]
+  nidMetrics          NidMetric[]
+  nidReports          NidReport[]
+  priceComps          PriceComp[]
+}
+
+enum Zone {
+  ISLAND
+  MAINLAND
+}
+
+model NidMetric {
+  id              String        @id @default(cuid())
+  neighbourhoodId String
+  neighbourhood   Neighbourhood @relation(fields: [neighbourhoodId], references: [id])
+  metricType      MetricType
+  score           Float
+  rawData         Json
+  source          String
+  updatedAt       DateTime      @updatedAt
+  createdAt       DateTime      @default(now())
+
+  @@unique([neighbourhoodId, metricType])
+}
+
+enum MetricType {
+  ELECTRICITY
+  FLOOD_RISK
+  ROAD_ACCESS
+  SECURITY
+  AMENITY
+  WATER_SUPPLY
+  CLEANLINESS
+  INTERNET
+}
+
+model NidReport {
+  id              String        @id @default(cuid())
+  neighbourhoodId String
+  neighbourhood   Neighbourhood @relation(fields: [neighbourhoodId], references: [id])
+  metricType      MetricType
+  reportData      Json
+  photoUrls       String[]
+  status          ReportStatus  @default(PENDING)
+  submittedById   String
+  submittedBy     User          @relation(fields: [submittedById], references: [id])
+  createdAt       DateTime      @default(now())
+}
+
+enum ReportStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+model Listing {
+  id                 String        @id @default(cuid())
+  title              String
+  description        String
+  propertyType       PropertyType
+  listingType        ListingType
+  bedrooms           Int
+  bathrooms          Int
+  toilets            Int
+  size               Float?
+  priceNaira         BigInt
+  pricePeriod        PricePeriod
+  address            String
+  street             String?
+  neighbourhoodId    String
+  neighbourhood      Neighbourhood @relation(fields: [neighbourhoodId], references: [id])
+  lat                Float
+  lng                Float
+  photoUrls          String[]
+  videoUrl           String?
+  amenities          String[]
+  agentId            String
+  agent              User          @relation(fields: [agentId], references: [id])
+  verificationStatus ListingStatus @default(PENDING)
+  aiQualityScore     Float?
+  aiFlags            String[]
+  nesteloScore       Float?
+  isActive           Boolean       @default(true)
+  viewCount          Int           @default(0)
+  inquiryCount       Int           @default(0)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  savedBy            SavedListing[]
+  inquiries          Inquiry[]
+  priceHistory       PriceHistory[]
+}
+
+enum PropertyType {
+  FLAT
+  DUPLEX
+  BUNGALOW
+  TERRACE
+  DETACHED
+  SEMI_DETACHED
+  STUDIO
+  ROOM_AND_PARLOUR
+  SHOP
+  OFFICE
+  WAREHOUSE
+}
+
+enum ListingType {
+  RENT
+  SALE
+  SHORT_LET
+}
+
+enum PricePeriod {
+  PER_YEAR
+  PER_MONTH
+  OUTRIGHT
+}
+
+enum ListingStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  EXPIRED
+}
+
+model SavedListing {
+  id        String   @id @default(cuid())
+  userId    String
+  listingId String
+  user      User     @relation(fields: [userId], references: [id])
+  listing   Listing  @relation(fields: [listingId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@unique([userId, listingId])
+}
+
+model Inquiry {
+  id        String   @id @default(cuid())
+  listingId String
+  userId    String
+  message   String
+  status    String   @default("OPEN")
+  listing   Listing  @relation(fields: [listingId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+  createdAt DateTime @default(now())
+}
+
+model PriceComp {
+  id              String        @id @default(cuid())
+  neighbourhoodId String
+  neighbourhood   Neighbourhood @relation(fields: [neighbourhoodId], references: [id])
+  bedrooms        Int
+  priceNaira      BigInt
+  listingType     ListingType
+  source          String
+  transactionDate DateTime
+  verified        Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+}
+
+model PriceHistory {
+  id         String   @id @default(cuid())
+  listingId  String
+  listing    Listing  @relation(fields: [listingId], references: [id])
+  priceNaira BigInt
+  changedAt  DateTime @default(now())
+}
